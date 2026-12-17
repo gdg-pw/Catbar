@@ -13,30 +13,6 @@ const PAD_X: u16 = 1;
 const PROMPT: &str = ">> ";
 const INDENT: &str = "   ";
 
-/// Placeholder main menu. It is drawn as the first lines of the history,
-/// so it scrolls away with it like a terminal's welcome message.
-fn banner(width: u16) -> Vec<Line<'static>> {
-    let orange = Style::new().fg(BORDER);
-    let title = Style::new().fg(TEXT).add_modifier(Modifier::BOLD);
-    let dim = Style::new().fg(DIM);
-
-    vec![
-        Line::default(),
-        Line::from(vec![Span::styled("  /\\_/\\    ", orange), Span::styled("CATBAR", title)]),
-        Line::from(vec![
-            Span::styled(" ( o.o )   ", orange),
-            Span::styled(concat!("v", env!("CARGO_PKG_VERSION"), " · main menu placeholder"), dim),
-        ]),
-        Line::from(vec![
-            Span::styled("  > ^ <    ", orange),
-            Span::styled("type and press Enter · Esc to quit", dim),
-        ]),
-        Line::default(),
-        Line::styled("─".repeat(width as usize), dim),
-        Line::default(),
-    ]
-}
-
 /// Draws the history scrolled `scroll` lines up from the bottom.
 /// Returns the largest scroll value that still makes sense (the top of the history).
 pub fn draw_history(frame: &mut Frame, area: Rect, history: &[Entry], scroll: usize) -> usize {
@@ -52,7 +28,8 @@ pub fn draw_history(frame: &mut Frame, area: Rect, history: &[Entry], scroll: us
     let text_width = area.width as usize - lead_width;
     let indent = Span::styled(INDENT, Style::new().fg(DIM));
 
-    let mut lines = banner(area.width);
+    // The main menu is the start of the history, so it scrolls away like a terminal's welcome text.
+    let mut lines = super::banner::banner(area.width, area.height);
     for entry in history {
         match entry {
             Entry::Input(text) => {

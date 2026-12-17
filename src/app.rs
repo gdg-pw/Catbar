@@ -1,6 +1,8 @@
+
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseEvent, MouseEventKind};
 
 use crate::app::Entry::{Input, Output};
+use crate::functions::base::{help, setup};
 
 const SCROLL_STEPS: usize = 5;
 const MOUSE_SCROLL_STEPS: usize = 2;
@@ -86,13 +88,16 @@ impl App {
         }
     }
 
-    fn process_function(&mut self, command: String) {
-        let out = match command.as_str() {
+    fn process_function(&mut self, query: String) {
+        let (command, args) = query.split_once(' ').unwrap_or((&query, ""));
+        let out = match command {
+            "/help" => { help(args)},
+            "/setup" => { setup(args)},
             _ => {
-                self.test(&command)
+                self.test(&query)
             }
         };
-        self.history.push(Input(command));
+        self.history.push(Input(query));
         self.history.push(Output(out));
     }
 

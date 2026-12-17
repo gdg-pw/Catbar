@@ -1,5 +1,6 @@
 mod central_ui;
 mod app;
+mod functions;
 
 use crossterm::event::{self, Event, KeyCode};
 
