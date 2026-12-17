@@ -11,7 +11,7 @@ use crate::app::Entry;
 
 const PAD_X: u16 = 1;
 const PROMPT: &str = ">> ";
-const INDENT: &str = "./  ";
+const INDENT: &str = "   ";
 
 /// Placeholder main menu. It is drawn as the first lines of the history,
 /// so it scrolls away with it like a terminal's welcome message.
