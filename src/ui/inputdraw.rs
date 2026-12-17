@@ -7,10 +7,7 @@ use ratatui::{
     widgets::Block,
 };
 
-const PANEL_BG: Color = Color::Rgb(54, 55, 60);
-const TEXT: Color = Color::Rgb(225, 226, 232);
-const BORDER_RGB: (u8, u8, u8) = (170, 85, 40);
-const BORDER: Color = Color::Rgb(BORDER_RGB.0, BORDER_RGB.1, BORDER_RGB.2);
+use super::theme::{BORDER, BORDER_RGB, PANEL_BG, TEXT};
 
 // Empty (black) space around the box.
 const MARGIN_TOP: u16 = 1;
@@ -55,6 +52,25 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
 
     let cursor_x = text_area.x + (PROMPT.len() + cursor_cols) as u16;
     frame.set_cursor_position((cursor_x, text_area.y));
+}
+
+/// "↓ N more" in the empty row under the input box, shown while the history is scrolled up.
+pub fn draw_scroll_hint(frame: &mut Frame, area: Rect, lines_below: usize) {
+    if lines_below == 0 || MARGIN_BOTTOM == 0 {
+        return;
+    }
+    let hint = format!("↓ {lines_below} more ");
+    let width = hint.chars().count() as u16;
+    if width + MARGIN_X >= area.width {
+        return;
+    }
+    let hint_area = Rect {
+        x: area.right() - MARGIN_X - width,
+        y: area.bottom() - 1,
+        width,
+        height: 1,
+    };
+    frame.render_widget(Line::styled(hint, Style::new().fg(BORDER).add_modifier(Modifier::BOLD)), hint_area);
 }
 
 /// Blinking bar cursor in the border colour. Call once before the main loop.
