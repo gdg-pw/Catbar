@@ -9,8 +9,8 @@ use ratatui::{
 
 const PANEL_BG: Color = Color::Rgb(54, 55, 60);
 const TEXT: Color = Color::Rgb(225, 226, 232);
-const BORDER: Color = Color::Rgb(170, 85, 40);
-const ACCENT: Color = Color::Rgb(190, 192, 204);
+const BORDER_RGB: (u8, u8, u8) = (170, 85, 40);
+const BORDER: Color = Color::Rgb(BORDER_RGB.0, BORDER_RGB.1, BORDER_RGB.2);
 
 // Empty (black) space around the box.
 const MARGIN_TOP: u16 = 1;
@@ -22,7 +22,7 @@ const BOX_HEIGHT: u16 = 3;
 
 pub const INPUT_HEIGHT: u16 = MARGIN_TOP + BOX_HEIGHT + MARGIN_BOTTOM;
 
-pub fn draw_input(frame: &mut Frame, area: Rect) {
+pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
     let box_area = Rect {
         x: area.x + MARGIN_X,
         y: area.y + MARGIN_TOP,
@@ -43,13 +43,65 @@ pub fn draw_input(frame: &mut Frame, area: Rect) {
         height: 1,
     };
 
-    let prompt = Line::from(vec![Span::styled(
-        "> ",
-        Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
-    )]);
-    frame.render_widget(prompt, text_area);
+    const PROMPT: &str = "> ";
+    let avail = (text_area.width as usize).saturating_sub(PROMPT.len());
+    let (visible, cursor_cols) = visible_window(input, cursor, avail);
 
-    frame.set_cursor_position((text_area.x + 2, text_area.y));
+    let line = Line::from(vec![
+        Span::styled(PROMPT, Style::new().fg(BORDER).add_modifier(Modifier::BOLD)),
+        Span::styled(visible, Style::new().fg(TEXT)),
+    ]);
+    frame.render_widget(line, text_area);
+
+    let cursor_x = text_area.x + (PROMPT.len() + cursor_cols) as u16;
+    frame.set_cursor_position((cursor_x, text_area.y));
+}
+
+/// Blinking bar cursor in the border colour. Call once before the main loop.
+pub fn setup_cursor() -> std::io::Result<()> {
+    let (r, g, b) = BORDER_RGB;
+    crossterm::execute!(
+        std::io::stdout(),
+        crossterm::cursor::SetCursorStyle::BlinkingBar,
+        crossterm::style::Print(format!("\x1b]12;rgb:{r:02x}/{g:02x}/{b:02x}\x07")),
+    )
+}
+
+/// Puts the terminal's own cursor shape and colour back. Call once on exit.
+pub fn restore_cursor() -> std::io::Result<()> {
+    crossterm::execute!(
+        std::io::stdout(),
+        crossterm::cursor::SetCursorStyle::DefaultUserShape,
+        crossterm::style::Print("\x1b]112\x07"),
+    )
+}
+
+/// The part of `text` that fits in `width` columns while keeping the cursor in view,
+/// plus how many columns into that part the cursor sits.
+fn visible_window(text: &str, cursor: usize, width: usize) -> (&str, usize) {
+    let chars: Vec<(usize, usize)> = text
+        .char_indices()
+        .map(|(i, ch)| (i, Span::raw(ch.to_string()).width()))
+        .collect();
+    let cursor = cursor.min(chars.len());
+    let before_cursor = width.saturating_sub(1); // keep one column free for the cursor
+
+    let mut start = cursor;
+    let mut cursor_cols = 0;
+    while start > 0 && cursor_cols + chars[start - 1].1 <= before_cursor {
+        start -= 1;
+        cursor_cols += chars[start].1;
+    }
+
+    let mut end = start;
+    let mut used = 0;
+    while end < chars.len() && used + chars[end].1 <= width {
+        used += chars[end].1;
+        end += 1;
+    }
+
+    let byte = |i: usize| chars.get(i).map_or(text.len(), |c| c.0);
+    (&text[byte(start)..byte(end)], cursor_cols)
 }
 
 /// Thin border along the outermost edge of `area`; the cell backgrounds stay as they are.

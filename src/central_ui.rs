@@ -1,25 +1,21 @@
 #[path = "ui/mod.rs"]
-mod ui;
+pub mod ui;
 
 use ratatui::{
     Frame,
     layout::{Layout, Constraint, Direction},
-    style::{Color, Style},
-    widgets::{Block, Borders, BorderType, Paragraph},
+    widgets::{Block, Borders, Paragraph},
 };
 
-use ratatui::style::Color::{Gray, White, Blue};
+use crate::app::App;
 
-pub fn draw(frame: &mut Frame) {
+pub fn draw(frame: &mut Frame, app: &App) {
     let layout = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Min(1),
             Constraint::Length(ui::inputdraw::INPUT_HEIGHT),
         ]).split(frame.area());
-    
-    let style = Style::default()
-        .fg(Gray);
 
     let welcomeblock = Block::default()
         .borders(Borders::ALL)
@@ -30,5 +26,5 @@ pub fn draw(frame: &mut Frame) {
 
     frame.render_widget(welcomepar, layout[0]);
 
-    ui::inputdraw::draw_input(frame, layout[1]);
+    ui::inputdraw::draw_input(frame, layout[1], &app.input, app.cursor);
 }
