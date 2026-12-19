@@ -7,7 +7,7 @@ use ratatui::{
     widgets::Block,
 };
 
-use super::theme::{BORDER, BORDER_RGB, PANEL_BG, TEXT};
+use super::theme::{BORDER, BORDER_RGB, DIM, PANEL_BG, TEXT};
 
 // Empty (black) space around the box.
 const MARGIN_TOP: u16 = 1;
@@ -19,6 +19,8 @@ const BOX_HEIGHT: u16 = 3;
 
 pub const INPUT_HEIGHT: u16 = MARGIN_TOP + BOX_HEIGHT + MARGIN_BOTTOM;
 
+const HELP: &str = "Enter to send · PgUp/PgDn or wheel to scroll · Esc to quit";
+
 pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
     let box_area = Rect {
         x: area.x + MARGIN_X,
@@ -29,6 +31,7 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
     if box_area.width < 6 || box_area.height < 3 {
         return;
     }
+    draw_help(frame, area);
 
     frame.render_widget(Block::new().style(Style::new().fg(TEXT).bg(PANEL_BG)), box_area);
     draw_outer_edge(frame.buffer_mut(), box_area, BORDER);
@@ -52,6 +55,15 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
 
     let cursor_x = text_area.x + (PROMPT.len() + cursor_cols) as u16;
     frame.set_cursor_position((cursor_x, text_area.y));
+}
+
+/// Key help, centred in the empty row under the input box.
+fn draw_help(frame: &mut Frame, area: Rect) {
+    if MARGIN_BOTTOM == 0 {
+        return;
+    }
+    let help_area = Rect { y: area.bottom() - 1, height: 1, ..area };
+    frame.render_widget(Line::styled(HELP, Style::new().fg(DIM)).centered(), help_area);
 }
 
 /// "↓ N more" in the empty row under the input box, shown while the history is scrolled up.
