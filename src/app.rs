@@ -1,16 +1,48 @@
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
 
 use crate::app::Entry::{Input, Output};
-use crate::functions::base::{help, setup};
+use crate::functions::COMMANDS;
+use crate::functions::base::{clear, help, setup};
 
 const SCROLL_STEPS: usize = 5;
 const MOUSE_SCROLL_STEPS: usize = 2;
 const SWAP_SCROLL_DIR: bool = false;
 
+fn subsequence_matcher(query: &str, template: &str) -> bool {
+    let query: Vec<char> = query.chars().collect();
+    let mut ptr: usize = 0;
+    for ch in template.chars() {
+        if ptr >= query.len() { return true}
+        if ch == query[ptr] { ptr += 1;}
+    };
+
+    ptr >= query.len()
+}
+
 pub enum Entry {
     Input(String),
     Output(String)
+}
+
+pub struct MenuItem {
+    pub label: String,
+    pub command: String
+}
+
+impl MenuItem {
+    pub fn from(label: &str, command: &str) -> MenuItem {
+        MenuItem {
+            label: String::from(label),
+            command: String::from(command)
+        }
+    }
+}
+
+pub struct Menu {
+    pub title: String,
+    pub items: Vec<MenuItem>,
+    pub selected: usize
 }
 
 pub struct App {
@@ -18,15 +50,48 @@ pub struct App {
     pub history: Vec<Entry>,
     pub cursor: usize,
     pub scroll: usize,
+    pub menu: Option<Menu>,
+    pub maxscroll: usize,
+    pub quit: bool,
+    cmdhst: Vec<String>,
+    cmdptr: usize,
+    inputtemp: String,
+    pub suggestions: Vec<usize>,
+    pub suggestion_sel: usize,
 }
 
 impl App {
     pub fn new() -> Self {
-        App { input: String::new(), history: Vec::new(), cursor: 0, scroll: 0}
+        App { 
+            input: String::new(), 
+            history: Vec::new(), 
+            cursor: 0, 
+            scroll: 0, 
+            menu: Option::None,
+            maxscroll: 0,
+            quit: false,
+            cmdhst: Vec::new(),
+            cmdptr: 0,
+            inputtemp: String::new(),
+            suggestions: Vec::new(),
+            suggestion_sel: 0,
+        }
     }
 
     fn byte_index(&self) -> usize {
         self.input.char_indices().nth(self.cursor).map(|(i, _)| i).unwrap_or(self.input.len())
+    }
+
+    fn update_selection(&mut self) {
+        self.suggestions.clear();
+        if self.input.contains(" ") || !self.input.starts_with("/") { return}
+
+        self.suggestion_sel = 0;
+        for (index, command) in COMMANDS.iter().enumerate() {
+            if subsequence_matcher(self.input.trim(), command.0) {
+                self.suggestions.push(index);
+            }
+        }
     }
 
     pub fn handle_mouse(&mut self, mouse:MouseEvent) {
@@ -35,13 +100,50 @@ impl App {
                 match SWAP_SCROLL_DIR {
                     true => {self.scroll = self.scroll.saturating_sub(MOUSE_SCROLL_STEPS)},
                     false => {self.scroll = self.scroll.saturating_add(MOUSE_SCROLL_STEPS)}
-                }
+                };
+                self.scroll = self.scroll.min(self.maxscroll);
             },
             MouseEventKind::ScrollDown => {
                 match SWAP_SCROLL_DIR {
                     false => {self.scroll = self.scroll.saturating_sub(MOUSE_SCROLL_STEPS)},
                     true => {self.scroll = self.scroll.saturating_add(MOUSE_SCROLL_STEPS)}
-                }
+                };
+                self.scroll = self.scroll.min(self.maxscroll);
+            },
+            _ => {}
+        }
+    }
+
+    fn handle_menus(&mut self, key: KeyEvent) {
+        let Some(menu) = &mut self.menu else { return };
+
+        let command = menu.items[menu.selected].command.clone();
+
+        match key.code {
+            KeyCode::Enter => {
+                self.menu = Option::None;
+                self.process_function(command);
+            },
+            KeyCode::Tab => {
+                self.menu = Option::None;
+                self.process_function(command);
+            },
+            KeyCode::Esc => {
+                self.menu = Option::None;
+            },
+            KeyCode::PageUp => {
+                menu.selected = menu.selected.saturating_sub(1);
+            },
+            KeyCode::PageDown => {
+                menu.selected = menu.selected.saturating_add(1);
+                menu.selected = menu.selected.min(menu.items.len()-1);
+            },
+            KeyCode::Up => {
+                menu.selected = menu.selected.saturating_sub(1);
+            },
+            KeyCode::Down => {
+                menu.selected = menu.selected.saturating_add(1);
+                menu.selected = menu.selected.min(menu.items.len()-1);
             },
             _ => {}
         }
@@ -49,22 +151,40 @@ impl App {
 
     pub fn handle_key(&mut self, key: KeyEvent) {
         if key.kind != KeyEventKind::Press {return}
+
+        if self.menu.is_some() { return self.handle_menus(key);}
+
         match key.code {
+            KeyCode::Char('q') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.quit = true;
+            },
             KeyCode::Backspace => {
                 if self.cursor == 0 {return}
                 self.cursor -= 1;
                 self.input.remove(self.byte_index());
             },
             KeyCode::Enter => {
+                if self.suggestions.len() > 0 {
+                    self.input = String::from(COMMANDS[self.suggestions[self.suggestion_sel]].0);
+                    self.suggestion_sel = 0;
+                    self.cursor = self.input.chars().count();
+                    self.suggestions.clear();
+                    return;
+                }
                 if self.input.is_empty() {return}
                 let text = std::mem::take(&mut self.input);
-                self.process_function(text);
+                self.process_function(text.clone());
                 self.cursor = 0;
                 self.scroll = 0;
+                self.cmdptr = 0;
+                self.cmdhst.push(text.clone());
+                self.suggestions.clear();
+                self.suggestion_sel = 0;
             },
             KeyCode::Char(ch) => {
                 self.input.insert(self.byte_index(), ch);
-                self.cursor += 1
+                self.cursor += 1;
+                self.update_selection();
             },
             KeyCode::Left => {
                 self.cursor = self.cursor.saturating_sub(1)
@@ -76,13 +196,54 @@ impl App {
                 match SWAP_SCROLL_DIR {
                     false => {self.scroll = self.scroll.saturating_sub(SCROLL_STEPS)},
                     true => {self.scroll = self.scroll.saturating_add(SCROLL_STEPS)}
-                }
-            }
+                };
+                self.scroll = self.scroll.min(self.maxscroll);
+            },
             KeyCode::PageUp => {
                 match SWAP_SCROLL_DIR {
                     true => {self.scroll = self.scroll.saturating_sub(SCROLL_STEPS)},
                     false => {self.scroll = self.scroll.saturating_add(SCROLL_STEPS)}
+                };
+                self.scroll = self.scroll.min(self.maxscroll);
+            },
+            KeyCode::Up => {
+                if self.suggestions.len() > 0 {
+                    self.suggestion_sel = self.suggestion_sel.saturating_sub(1);
+                    return
+                }                
+                self.cmdptr += 1;
+                self.cmdptr = self.cmdptr.min(self.cmdhst.len());
+                if self.cmdptr == 1 { self.inputtemp = self.input.clone();}
+                if self.cmdptr > 0 {
+                    self.input = self.cmdhst[self.cmdhst.len().saturating_sub(self.cmdptr)].clone();
+                    self.cursor = self.input.chars().count();
                 }
+            },
+            KeyCode::Down => {
+                if self.suggestions.len() > 0 {
+                    self.suggestion_sel += 1;
+                    self.suggestion_sel = self.suggestion_sel.min(self.suggestions.len()-1);
+                    return
+                } 
+                self.cmdptr = self.cmdptr.saturating_sub(1);
+                if self.cmdptr > 0 {
+                    self.input = self.cmdhst[self.cmdhst.len().saturating_sub(self.cmdptr)].clone();
+                }
+                else {
+                    self.input = self.inputtemp.clone();
+                }
+                self.cursor = self.input.chars().count();
+            },
+            KeyCode::Delete => {
+                std::mem::take(&mut self.input);
+                self.cursor = 0;
+            },
+            KeyCode::Tab => {
+                if self.suggestions.len() == 0 {return;}
+                self.input = String::from(COMMANDS[self.suggestions[self.suggestion_sel]].0);
+                self.suggestion_sel = 0;
+                self.cursor = self.input.chars().count();
+                self.suggestions.clear();
             }
             _ => {}
         }
@@ -91,14 +252,17 @@ impl App {
     fn process_function(&mut self, query: String) {
         let (command, args) = query.split_once(' ').unwrap_or((&query, ""));
         let out = match command {
-            "/help" => { help(args)},
+            "/help" => { help(args, self)},
             "/setup" => { setup(args)},
+            "/clear" => { clear(self)}
             _ => {
                 self.test(&query)
             }
         };
-        self.history.push(Input(query));
-        self.history.push(Output(out));
+        if query != "" && out != "" {
+            self.history.push(Input(query));
+            self.history.push(Output(out));
+        }
     }
 
     fn test(&self, text: &str) -> String {

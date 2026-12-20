@@ -4,7 +4,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::Block,
+    widgets::{Block, Clear},
 };
 
 use super::theme::{BORDER, BORDER_RGB, DIM, PANEL_BG, TEXT};
@@ -21,7 +21,7 @@ pub const INPUT_HEIGHT: u16 = MARGIN_TOP + BOX_HEIGHT + MARGIN_BOTTOM;
 
 const HELP: &str = "Enter to send · PgUp/PgDn or wheel to scroll · Esc to quit";
 
-pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
+pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize, show_cursor: bool) {
     let box_area = Rect {
         x: area.x + MARGIN_X,
         y: area.y + MARGIN_TOP,
@@ -31,7 +31,7 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
     if box_area.width < 6 || box_area.height < 3 {
         return;
     }
-    draw_help(frame, area);
+    draw_help(frame, area, HELP);
 
     frame.render_widget(Block::new().style(Style::new().fg(TEXT).bg(PANEL_BG)), box_area);
     draw_outer_edge(frame.buffer_mut(), box_area, BORDER);
@@ -53,17 +53,20 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize) {
     ]);
     frame.render_widget(line, text_area);
 
-    let cursor_x = text_area.x + (PROMPT.len() + cursor_cols) as u16;
-    frame.set_cursor_position((cursor_x, text_area.y));
+    if show_cursor {
+        let cursor_x = text_area.x + (PROMPT.len() + cursor_cols) as u16;
+        frame.set_cursor_position((cursor_x, text_area.y));
+    }
 }
 
 /// Key help, centred in the empty row under the input box.
-fn draw_help(frame: &mut Frame, area: Rect) {
-    if MARGIN_BOTTOM == 0 {
+pub(super) fn draw_help(frame: &mut Frame, area: Rect, text: &str) {
+    if MARGIN_BOTTOM == 0 || area.height == 0 {
         return;
     }
     let help_area = Rect { y: area.bottom() - 1, height: 1, ..area };
-    frame.render_widget(Line::styled(HELP, Style::new().fg(DIM)).centered(), help_area);
+    frame.render_widget(Clear, help_area);
+    frame.render_widget(Line::styled(text, Style::new().fg(DIM)).centered(), help_area);
 }
 
 /// "↓ N more" in the empty row under the input box, shown while the history is scrolled up.
@@ -133,7 +136,7 @@ fn visible_window(text: &str, cursor: usize, width: usize) -> (&str, usize) {
 }
 
 /// Thin border along the outermost edge of `area`; the cell backgrounds stay as they are.
-fn draw_outer_edge(buf: &mut Buffer, area: Rect, color: Color) {
+pub(super) fn draw_outer_edge(buf: &mut Buffer, area: Rect, color: Color) {
     let (left, right) = (area.left(), area.right() - 1);
     let (top, bottom) = (area.top(), area.bottom() - 1);
 

@@ -2,7 +2,7 @@ mod central_ui;
 mod app;
 mod functions;
 
-use crossterm::event::{self, Event, KeyCode};
+use crossterm::event::{self, Event};
 
 use crate::app::App;
 
@@ -13,7 +13,10 @@ fn main() -> std::io::Result<()> {
 
     let result = ratatui::run(|terminal| {
         loop {
+            if app.quit {break;}
+
             let mut max_scroll = 0;
+
             terminal.draw(|frame| {
                 max_scroll = central_ui::draw(frame, &app);
             })?;
@@ -21,8 +24,7 @@ fn main() -> std::io::Result<()> {
 
             match event::read()? {
                 Event::Key(key) => {
-                    if key.code == KeyCode::Esc {break}
-                    else {app.handle_key(key)}
+                    app.handle_key(key);
                 },
                 Event::Mouse(mouse) => {
                     app.handle_mouse(mouse);
