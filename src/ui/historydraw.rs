@@ -6,7 +6,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-use super::theme::{BORDER, DIM, OUTPUT, TEXT};
+use super::theme::{BORDER, DIM, OUTPUT, SEPARATOR, TEXT};
 use crate::app::Entry;
 
 const PAD_X: u16 = 1;
@@ -30,6 +30,9 @@ pub fn draw_history(frame: &mut Frame, area: Rect, history: &[Entry], scroll: us
 
     // The main menu is the start of the history, so it scrolls away like a terminal's welcome text.
     let mut lines = super::banner::banner(area.width, area.height);
+    if !history.is_empty() {
+        lines.push(separator(area.width as usize));
+    }
     for entry in history {
         match entry {
             Entry::Input(text) => {
@@ -52,6 +55,11 @@ pub fn draw_history(frame: &mut Frame, area: Rect, history: &[Entry], scroll: us
     frame.render_widget(Paragraph::new(visible), area);
 
     max_scroll
+}
+
+/// Line between the banner and the messages.
+fn separator(width: usize) -> Line<'static> {
+    Line::styled("─".repeat(width), Style::new().fg(SEPARATOR))
 }
 
 /// Splits `text` into rows of at most `width` columns (and at '\n'), adding them to `lines`.

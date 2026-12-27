@@ -28,7 +28,7 @@ fn help_model() -> String {
 }
 
 pub fn setup(args: &str) -> String {
-    String::from("What are you even setting up?")
+    String::from(format!("What are you even setting up? {}", args))
 }
 
 pub fn clear(app: &mut App) -> String {

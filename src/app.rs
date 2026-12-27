@@ -2,7 +2,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
 
 use crate::app::Entry::{Input, Output};
-use crate::functions::COMMANDS;
+use crate::functions::model::{model, ModelList};
+use crate::functions::{COMMANDS, git};
 use crate::functions::base::{clear, help, setup};
 
 const SCROLL_STEPS: usize = 5;
@@ -13,6 +14,7 @@ fn subsequence_matcher(query: &str, template: &str) -> bool {
     let query: Vec<char> = query.chars().collect();
     let mut ptr: usize = 0;
     for ch in template.chars() {
+        if ch == ' ' && ptr == 1 { return false}
         if ptr >= query.len() { return true}
         if ch == query[ptr] { ptr += 1;}
     };
@@ -58,13 +60,23 @@ pub struct App {
     inputtemp: String,
     pub suggestions: Vec<usize>,
     pub suggestion_sel: usize,
+    pub model_list: ModelList
 }
 
 impl App {
     pub fn new() -> Self {
+        let mut history = Vec::new();
+        let model_list = match ModelList::load() {
+            Ok(list) => { list},
+            Err(message) => {
+                history.push(Output(message));
+                ModelList { models: Vec::new() }
+            },
+        };
+
         App { 
             input: String::new(), 
-            history: Vec::new(), 
+            history, 
             cursor: 0, 
             scroll: 0, 
             menu: Option::None,
@@ -75,6 +87,7 @@ impl App {
             inputtemp: String::new(),
             suggestions: Vec::new(),
             suggestion_sel: 0,
+            model_list
         }
     }
 
@@ -84,7 +97,7 @@ impl App {
 
     fn update_selection(&mut self) {
         self.suggestions.clear();
-        if self.input.contains(" ") || !self.input.starts_with("/") { return}
+        if !self.input.starts_with("/") { return}
 
         self.suggestion_sel = 0;
         for (index, command) in COMMANDS.iter().enumerate() {
@@ -162,6 +175,7 @@ impl App {
                 if self.cursor == 0 {return}
                 self.cursor -= 1;
                 self.input.remove(self.byte_index());
+                self.update_selection();
             },
             KeyCode::Enter => {
                 if self.suggestions.len() > 0 {
@@ -173,11 +187,18 @@ impl App {
                 }
                 if self.input.is_empty() {return}
                 let text = std::mem::take(&mut self.input);
-                self.process_function(text.clone());
+                self.process_function(text);
                 self.cursor = 0;
                 self.scroll = 0;
                 self.cmdptr = 0;
-                self.cmdhst.push(text.clone());
+                self.suggestions.clear();
+                self.suggestion_sel = 0;
+            },
+            KeyCode::Esc => {
+                if self.input.is_empty() {return}
+                std::mem::take(&mut self.input);
+                self.cursor = 0;
+                self.cmdptr = 0;
                 self.suggestions.clear();
                 self.suggestion_sel = 0;
             },
@@ -210,10 +231,10 @@ impl App {
                 if self.suggestions.len() > 0 {
                     self.suggestion_sel = self.suggestion_sel.saturating_sub(1);
                     return
-                }                
+                }
+                if self.cmdptr == 0 { self.inputtemp = self.input.clone();}           
                 self.cmdptr += 1;
                 self.cmdptr = self.cmdptr.min(self.cmdhst.len());
-                if self.cmdptr == 1 { self.inputtemp = self.input.clone();}
                 if self.cmdptr > 0 {
                     self.input = self.cmdhst[self.cmdhst.len().saturating_sub(self.cmdptr)].clone();
                     self.cursor = self.input.chars().count();
@@ -237,6 +258,10 @@ impl App {
             KeyCode::Delete => {
                 std::mem::take(&mut self.input);
                 self.cursor = 0;
+                if self.input.is_empty() {return}
+                self.cmdptr = 0;
+                self.suggestions.clear();
+                self.suggestion_sel = 0;
             },
             KeyCode::Tab => {
                 if self.suggestions.len() == 0 {return;}
@@ -254,12 +279,16 @@ impl App {
         let out = match command {
             "/help" => { help(args, self)},
             "/setup" => { setup(args)},
-            "/clear" => { clear(self)}
+            "/clear" => { clear(self)},
+            "/model" => { model(args, self)},
+
+            "/gitinit" => { git::init()},
             _ => {
                 self.test(&query)
             }
         };
         if query != "" && out != "" {
+            self.cmdhst.push(query.clone());
             self.history.push(Input(query));
             self.history.push(Output(out));
         }
