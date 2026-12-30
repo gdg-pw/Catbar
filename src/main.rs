@@ -21,6 +21,7 @@ fn main() -> std::io::Result<()> {
                 max_scroll = central_ui::draw(frame, &app);
             })?;
             app.scroll = app.scroll.min(max_scroll);
+            app.maxscroll = max_scroll;
 
             match event::read()? {
                 Event::Key(key) => {

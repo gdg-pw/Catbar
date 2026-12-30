@@ -19,7 +19,8 @@ const BOX_HEIGHT: u16 = 3;
 
 pub const INPUT_HEIGHT: u16 = MARGIN_TOP + BOX_HEIGHT + MARGIN_BOTTOM;
 
-const HELP: &str = "Enter to send · PgUp/PgDn or wheel to scroll · Esc to quit";
+const HELP: &str = "Enter send · PgUp/PgDn scroll · Ctrl+Q quit";
+const PLACEHOLDER: &str = "Ask your head model, or type / for commands";
 
 pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize, show_cursor: bool) {
     let box_area = Rect {
@@ -47,9 +48,14 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize, sho
     let avail = (text_area.width as usize).saturating_sub(PROMPT.len());
     let (visible, cursor_cols) = visible_window(input, cursor, avail);
 
+    let content = if input.is_empty() {
+        Span::styled(PLACEHOLDER, Style::new().fg(DIM))
+    } else {
+        Span::styled(visible, Style::new().fg(TEXT))
+    };
     let line = Line::from(vec![
         Span::styled(PROMPT, Style::new().fg(BORDER).add_modifier(Modifier::BOLD)),
-        Span::styled(visible, Style::new().fg(TEXT)),
+        content,
     ]);
     frame.render_widget(line, text_area);
 

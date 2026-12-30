@@ -13,7 +13,7 @@ use super::theme::{BORDER, OUTPUT, PANEL_BG, SELECTED_BG, TEXT};
 const MIN_WIDTH: u16 = 28;
 const PAD_X: u16 = 2;
 const MARKER: &str = "» ";
-const HELP: &str = "↑↓ to choose · Enter to select · Esc to close";
+const HELP: &str = "↑↓ choose · Enter select · Esc close";
 
 /// Popup on the bottom of `history`, just above the input box. Also swaps the key help.
 pub fn draw_menu(frame: &mut Frame, history: Rect, input: Rect, menu: &Menu) {

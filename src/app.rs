@@ -1,8 +1,10 @@
 
+use std::time::Duration;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
 
-use crate::app::Entry::{Input, Output};
-use crate::functions::model::{model, ModelList};
+use crate::app::Entry::{Error, Input, Output, Response};
+use crate::functions::model::model;
 use crate::functions::{COMMANDS, git};
 use crate::functions::base::{clear, help, setup};
 
@@ -22,9 +24,23 @@ fn subsequence_matcher(query: &str, template: &str) -> bool {
     ptr >= query.len()
 }
 
+pub struct TokenUsage {
+    pub input: u64,
+    pub output: u64
+}
+
+pub struct ModelResponse {
+    pub message: String,
+    pub elapsed: Duration,
+    /// None if the model doesn't report its usage.
+    pub tokens: Option<TokenUsage>
+}
+
 pub enum Entry {
     Input(String),
-    Output(String)
+    Output(String),
+    Error(String),
+    Response(ModelResponse)
 }
 
 pub struct MenuItem {
@@ -59,24 +75,14 @@ pub struct App {
     cmdptr: usize,
     inputtemp: String,
     pub suggestions: Vec<usize>,
-    pub suggestion_sel: usize,
-    pub model_list: ModelList
+    pub suggestion_sel: usize
 }
 
 impl App {
     pub fn new() -> Self {
-        let mut history = Vec::new();
-        let model_list = match ModelList::load() {
-            Ok(list) => { list},
-            Err(message) => {
-                history.push(Output(message));
-                ModelList { models: Vec::new() }
-            },
-        };
-
         App { 
             input: String::new(), 
-            history, 
+            history: Vec::new(), 
             cursor: 0, 
             scroll: 0, 
             menu: Option::None,
@@ -86,8 +92,7 @@ impl App {
             cmdptr: 0,
             inputtemp: String::new(),
             suggestions: Vec::new(),
-            suggestion_sel: 0,
-            model_list
+            suggestion_sel: 0
         }
     }
 
@@ -276,25 +281,31 @@ impl App {
 
     fn process_function(&mut self, query: String) {
         let (command, args) = query.split_once(' ').unwrap_or((&query, ""));
-        let out = match command {
-            "/help" => { help(args, self)},
-            "/setup" => { setup(args)},
-            "/clear" => { clear(self)},
-            "/model" => { model(args, self)},
-
-            "/gitinit" => { git::init()},
-            _ => {
-                self.test(&query)
-            }
+        let result = match command {
+            "/help" => help(args, self).map(Output),
+            "/setup" => setup(args).map(Output),
+            "/clear" => clear(self).map(Output),
+            "/model" => model(args, self).map(Output),
+            "/gitinit" => git::init().map(Output),
+            _ => self.test(&query).map(Response),
         };
-        if query != "" && out != "" {
-            self.cmdhst.push(query.clone());
-            self.history.push(Input(query));
-            self.history.push(Output(out));
-        }
+        let entry = match result {
+            // Menus and /clear have nothing to print.
+            Ok(Output(out)) if out.is_empty() => return,
+            Ok(entry) => entry,
+            Err(message) => Error(message),
+        };
+        if query.is_empty() { return}
+        self.cmdhst.push(query.clone());
+        self.history.push(Input(query));
+        self.history.push(entry);
     }
 
-    fn test(&self, text: &str) -> String {
-        String::from(text)
+    fn test(&self, text: &str) -> Result<ModelResponse, String> {
+        Ok(ModelResponse {
+            message: String::from(text),
+            elapsed: Duration::ZERO,
+            tokens: None
+        })
     }
 }
