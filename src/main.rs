@@ -1,6 +1,9 @@
 mod central_ui;
 mod app;
+mod config;
 mod functions;
+
+use std::time::Duration;
 
 use crossterm::event::{self, Event};
 
@@ -14,6 +17,7 @@ fn main() -> std::io::Result<()> {
     let result = ratatui::run(|terminal| {
         loop {
             if app.quit {break;}
+            app.check_answer();
 
             let mut max_scroll = 0;
 
@@ -22,6 +26,9 @@ fn main() -> std::io::Result<()> {
             })?;
             app.scroll = app.scroll.min(max_scroll);
             app.maxscroll = max_scroll;
+
+            // While a model is answering, wake up regularly to check on it.
+            if app.pending.is_some() && !event::poll(Duration::from_millis(100))? { continue}
 
             match event::read()? {
                 Event::Key(key) => {

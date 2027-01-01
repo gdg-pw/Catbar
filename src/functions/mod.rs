@@ -12,6 +12,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("/help model", "helps with commands related to models"),
     ("/model add", "add a new model"),
     ("/model import", "import local models"),
+    ("/model righthand", "choose the model that answers you"),
     ("/model info", "show info about a model"),
     ("/model remove", "remove a model from the list")
 ];

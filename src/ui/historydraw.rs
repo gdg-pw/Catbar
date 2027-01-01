@@ -53,7 +53,8 @@ pub fn draw_history(frame: &mut Frame, area: Rect, history: &[Entry], scroll: us
                 lines[start..].iter_mut().for_each(color_label);
                 lines.push(Line::default());
             }
-            Entry::Response(response) => {
+            Entry::Response(model, response) => {
+                push_wrapped(&mut lines, model, text_width, indent.clone(), indent.clone(), Style::new().fg(DIM));
                 push_wrapped(&mut lines, &response.message, text_width, indent.clone(), indent.clone(), Style::new().fg(TEXT));
                 push_wrapped(&mut lines, &response_stats(response), text_width, indent.clone(), indent.clone(), Style::new().fg(DIM));
                 lines.push(Line::default());

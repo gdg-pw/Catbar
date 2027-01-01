@@ -1,15 +1,17 @@
 use std::path::PathBuf;
 
-use anyhow::Error;
+use anyhow::{Error, anyhow};
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Menu, MenuItem};
+use crate::app::{App, Menu, MenuItem, ModelResponse};
 use crate::central_ui::ui::modeltable::model_table;
+use crate::config::{Config, save_config};
+use super::local_call::call_ollama;
 use super::local_import::import_ollama;
 
 pub(super) trait Model {
     fn new(name: &str, desc: &str, context: &str, arg_env: &str, arg: &str) -> Self;
-    fn call(message: &str) -> Result<String, Error>;
+    fn call(&self, message: &str) -> Result<ModelResponse, Error>;
     fn name(&self) -> &str;
     fn description(&self) -> &str;
     fn context(&self) -> &str;
@@ -38,8 +40,11 @@ impl Model for LocalModel {
         }
     }
 
-    fn call(message: &str) -> Result<String, Error> {
-        Ok(String::from("Not implemented yet"))
+    fn call(&self, message: &str) -> Result<ModelResponse, Error> {
+        match self.command.strip_prefix("ollama run ") {
+            Some(model) => call_ollama(&self.port, model.trim(), &self.context, message),
+            None => Err(anyhow!("{} isn't an Ollama model, so it can't be called yet.", self.name)),
+        }
     }
 
     fn name(&self) -> &str { &self.name }
@@ -67,8 +72,8 @@ impl Model for SubscriptionModel {
         }
     }
 
-    fn call(message: &str) -> Result<String, Error> {
-        Ok(String::from("Not implemented yet"))
+    fn call(&self, _message: &str) -> Result<ModelResponse, Error> {
+        Err(anyhow!("Not implemented yet"))
     }
 
     fn name(&self) -> &str { &self.name }
@@ -96,8 +101,8 @@ impl Model for ApiModel {
         }
     }
 
-    fn call(message: &str) -> Result<String, Error> {
-        Ok(String::from("Not implemented yet"))
+    fn call(&self, _message: &str) -> Result<ModelResponse, Error> {
+        Err(anyhow!("Not implemented yet"))
     }
 
     fn name(&self) -> &str { &self.name }
@@ -119,6 +124,14 @@ impl AnyModel {
             AnyModel::Local(model) => model.name(),
             AnyModel::Subscription(model) => model.name(),
             AnyModel::Api(model) => model.name(),
+        }
+    }
+
+    pub fn call(&self, message: &str) -> Result<ModelResponse, Error> {
+        match self {
+            AnyModel::Local(model) => model.call(message),
+            AnyModel::Subscription(model) => model.call(message),
+            AnyModel::Api(model) => model.call(message),
         }
     }
 
@@ -221,12 +234,14 @@ pub fn model(args: &str, app: &mut App) -> Result<String, String> {
         "info" => { info(params, app)},
         "remove" => { remove(params, app)},
         "import" => { import(params, app)},
+        "righthand" => { righthand(params, app)},
         _ => {
             app.menu = Some(Menu {
                 title: String::from("Model manage: "),
                 items: vec![
                     MenuItem::from("Add a new model to the list", "/model add"),
                     MenuItem::from("Import local models", "/model import"),
+                    MenuItem::from("Choose your righthand model", "/model righthand"),
                     MenuItem::from("Show your list of models", "/model info"),
                     MenuItem::from("Remove a model from the list", "/model remove")
                 ],
@@ -256,6 +271,10 @@ fn remove(args: &str, app: &mut App) -> Result<String, String> {
     if names.iter().any(|other| other == name) {
         if let Err(err) = std::fs::remove_file(model_path(name)?) {
             return Err(format!("Failed to remove {name}: {err}"))
+        }
+        if app.righthand.as_deref() == Some(name) {
+            app.righthand = None;
+            save_config(&Config { righthand: None })?;
         }
         return Ok(format!("Succesfully removed {name} from your list."))
     }
@@ -290,6 +309,24 @@ fn import(args: &str, app: &mut App) -> Result<String, String> {
             Ok(String::from(""))
         }
     }
+}
+
+fn righthand(args: &str, app: &mut App) -> Result<String, String> {
+    let names = model_names()?;
+    let name = args.trim();
+    if names.iter().any(|other| other == name) {
+        // Reports a broken file now instead of at the first question.
+        load_model(name)?;
+        app.righthand = Some(String::from(name));
+        save_config(&Config { righthand: app.righthand.clone() })?;
+        return Ok(format!("{name} is now your righthand."))
+    }
+    pick_model("Which model should be your righthand?", "righthand", &names, app)
+}
+
+/// Loads a model and waits for its answer, so call this from a background thread.
+pub fn ask_model(name: &str, message: &str) -> Result<ModelResponse, String> {
+    load_model(name)?.call(message).map_err(|err| err.to_string())
 }
 
 fn info(args: &str, app: &mut App) -> Result<String, String> {

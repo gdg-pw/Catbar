@@ -1,10 +1,12 @@
 
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
 
 use crate::app::Entry::{Error, Input, Output, Response};
-use crate::functions::model::model;
+use crate::config::load_config;
+use crate::functions::model::{ask_model, model};
 use crate::functions::{COMMANDS, git};
 use crate::functions::base::{clear, help, setup};
 
@@ -40,7 +42,8 @@ pub enum Entry {
     Input(String),
     Output(String),
     Error(String),
-    Response(ModelResponse)
+    /// The model's name and its answer.
+    Response(String, ModelResponse)
 }
 
 pub struct MenuItem {
@@ -63,6 +66,13 @@ pub struct Menu {
     pub selected: usize
 }
 
+/// A question the righthand model is still answering.
+pub struct Pending {
+    pub model: String,
+    pub started: Instant,
+    answer: Receiver<Result<ModelResponse, String>>
+}
+
 pub struct App {
     pub input: String,
     pub history: Vec<Entry>,
@@ -75,14 +85,19 @@ pub struct App {
     cmdptr: usize,
     inputtemp: String,
     pub suggestions: Vec<usize>,
-    pub suggestion_sel: usize
+    pub suggestion_sel: usize,
+    /// Name of the model that answers typed messages.
+    pub righthand: Option<String>,
+    pub pending: Option<Pending>
 }
 
 impl App {
     pub fn new() -> Self {
+        let (config, error) = load_config();
+
         App { 
             input: String::new(), 
-            history: Vec::new(), 
+            history: error.into_iter().map(Error).collect(), 
             cursor: 0, 
             scroll: 0, 
             menu: Option::None,
@@ -92,7 +107,9 @@ impl App {
             cmdptr: 0,
             inputtemp: String::new(),
             suggestions: Vec::new(),
-            suggestion_sel: 0
+            suggestion_sel: 0,
+            righthand: config.righthand,
+            pending: None
         }
     }
 
@@ -183,6 +200,8 @@ impl App {
                 self.update_selection();
             },
             KeyCode::Enter => {
+                // One question at a time: Enter does nothing until the answer arrives.
+                if self.pending.is_some() { return}
                 if self.suggestions.len() > 0 {
                     self.input = String::from(COMMANDS[self.suggestions[self.suggestion_sel]].0);
                     self.suggestion_sel = 0;
@@ -280,6 +299,8 @@ impl App {
     }
 
     fn process_function(&mut self, query: String) {
+        if !query.starts_with('/') { return self.ask(query)}
+
         let (command, args) = query.split_once(' ').unwrap_or((&query, ""));
         let result = match command {
             "/help" => help(args, self).map(Output),
@@ -287,7 +308,7 @@ impl App {
             "/clear" => clear(self).map(Output),
             "/model" => model(args, self).map(Output),
             "/gitinit" => git::init().map(Output),
-            _ => self.test(&query).map(Response),
+            _ => Err(format!("Unknown command: {command}")),
         };
         let entry = match result {
             // Menus and /clear have nothing to print.
@@ -301,11 +322,33 @@ impl App {
         self.history.push(entry);
     }
 
-    fn test(&self, text: &str) -> Result<ModelResponse, String> {
-        Ok(ModelResponse {
-            message: String::from(text),
-            elapsed: Duration::ZERO,
-            tokens: None
-        })
+    /// Sends a message to the righthand model. The answer arrives later, in `check_answer`.
+    fn ask(&mut self, message: String) {
+        self.cmdhst.push(message.clone());
+        self.history.push(Input(message.clone()));
+        let Some(name) = self.righthand.clone() else {
+            self.history.push(Error(String::from("No righthand model yet. Pick one with /model righthand")));
+            return
+        };
+        let (sender, answer) = mpsc::channel();
+        let model = name.clone();
+        std::thread::spawn(move || {
+            // Sending only fails if the app has already closed.
+            let _ = sender.send(ask_model(&name, &message));
+        });
+        self.pending = Some(Pending { model, started: Instant::now(), answer });
+    }
+
+    /// Moves a finished answer into the history. Called on every pass of the main loop.
+    pub fn check_answer(&mut self) {
+        let Some(pending) = &self.pending else { return };
+        let entry = match pending.answer.try_recv() {
+            Ok(Ok(response)) => Response(pending.model.clone(), response),
+            Ok(Err(message)) => Error(message),
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Error(format!("{} stopped without answering.", pending.model)),
+        };
+        self.pending = None;
+        self.history.push(entry);
     }
 }

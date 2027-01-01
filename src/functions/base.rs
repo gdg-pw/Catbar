@@ -27,6 +27,7 @@ fn help_model(args: &str, app: &mut App) -> Result<String, String> {
     match args.trim() {
         "add" => { Ok(String::from("/model add - adds a new model to your list"))},
         "import" => { Ok(String::from("/model import ollama - adds the models installed in Ollama to your list \nWithout a source it lets you pick one"))},
+        "righthand" => { Ok(String::from("/model righthand <name> - sets the model that answers when you type \nWithout a name it lets you pick one from your list"))},
         "info" => { Ok(String::from("/model info <name> - shows info about a model \nWithout a name it lets you pick one from your list"))},
         "remove" => { Ok(String::from("/model remove <name> - removes a model from your list \nWithout a name it lets you pick one from your list"))},
         _ => {
@@ -35,6 +36,7 @@ fn help_model(args: &str, app: &mut App) -> Result<String, String> {
                 items: vec![
                     MenuItem::from("Add a model", "/help model add"),
                     MenuItem::from("Import local models", "/help model import"),
+                    MenuItem::from("Choose your righthand", "/help model righthand"),
                     MenuItem::from("Show model info", "/help model info"),
                     MenuItem::from("Remove a model", "/help model remove")
                 ],

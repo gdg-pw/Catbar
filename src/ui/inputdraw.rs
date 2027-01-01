@@ -20,7 +20,7 @@ const BOX_HEIGHT: u16 = 3;
 pub const INPUT_HEIGHT: u16 = MARGIN_TOP + BOX_HEIGHT + MARGIN_BOTTOM;
 
 const HELP: &str = "Enter send · PgUp/PgDn scroll · Ctrl+Q quit";
-const PLACEHOLDER: &str = "Ask your head model, or type / for commands";
+const PLACEHOLDER: &str = "Ask your righthand model, or type / for commands";
 
 pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize, show_cursor: bool) {
     let box_area = Rect {
@@ -66,7 +66,7 @@ pub fn draw_input(frame: &mut Frame, area: Rect, input: &str, cursor: usize, sho
 }
 
 /// Key help, centred in the empty row under the input box.
-pub(super) fn draw_help(frame: &mut Frame, area: Rect, text: &str) {
+pub fn draw_help(frame: &mut Frame, area: Rect, text: &str) {
     if MARGIN_BOTTOM == 0 || area.height == 0 {
         return;
     }

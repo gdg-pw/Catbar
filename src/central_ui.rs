@@ -20,6 +20,10 @@ pub fn draw(frame: &mut Frame, app: &App) -> usize {
     let max_scroll = ui::historydraw::draw_history(frame, layout[0], &app.history, app.scroll);
 
     ui::inputdraw::draw_input(frame, layout[1], &app.input, app.cursor, app.menu.is_none());
+    if let Some(pending) = &app.pending {
+        let status = format!("{} is thinking · {}s", pending.model, pending.started.elapsed().as_secs());
+        ui::inputdraw::draw_help(frame, layout[1], &status);
+    }
     ui::inputdraw::draw_scroll_hint(frame, layout[1], app.scroll.min(max_scroll));
 
     if let Some(menu) = &app.menu {
